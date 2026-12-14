@@ -1,0 +1,73 @@
+{
+  "name": "Vendor Order Tracking WhatsApp Bot - Starter",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vendor-order-status",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "order-status-webhook",
+      "name": "Order Status Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Send this webhook an order update from your order-management process.\n// Example body: {\"phone\":\"2348012345678\",\"customer_name\":\"Bola\",\"order_id\":\"NV-1042\",\"product\":\"Sneakers\",\"status\":\"In transit\",\"tracking_number\":\"TRK123\",\"eta\":\"18 Dec 2026\"}\nconst b = $json.body ?? $json;\nconst phone = String(b.phone ?? '').replace(/\\D/g, '');\nconst orderId = b.order_id ?? 'your order';\nconst status = String(b.status ?? 'being processed');\nconst customer = b.customer_name ?? 'there';\nconst product = b.product ? ` (${b.product})` : '';\nconst tracking = b.tracking_number ? ` Tracking number: ${b.tracking_number}.` : '';\nconst eta = b.eta ? ` Estimated delivery: ${b.eta}.` : '';\nconst messages = {\n  'received': `Hi ${customer}, we've received your order ${orderId}${product}. We'll notify you when processing begins.`,\n  'processing': `Hi ${customer}, order ${orderId}${product} is now being processed.`,\n  'shipped': `Hi ${customer}, good news! Order ${orderId}${product} has been shipped.${tracking}${eta}`,\n  'in transit': `Hi ${customer}, order ${orderId}${product} is in transit.${tracking}${eta}`,\n  'delivered': `Hi ${customer}, order ${orderId}${product} has been marked as delivered. Thank you for shopping with us!`,\n  'delayed': `Hi ${customer}, there's a delay with order ${orderId}${product}. We apologize and will share an updated delivery estimate as soon as possible.`\n};\nconst key = status.toLowerCase();\nconst reply = messages[key] ?? `Hi ${customer}, the latest update for order ${orderId}${product} is: ${status}.${tracking}${eta}`;\nif (!phone || !b.order_id) throw new Error('phone and order_id are required in the webhook body');\nreturn [{json:{phone,order_id:orderId,status,reply,source_order:b}}];"
+      },
+      "id": "build-customer-update",
+      "name": "Build Customer Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/vXX.X/REPLACE_PHONE_NUMBER_ID/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_META_ACCESS_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $json.phone, type: 'text', text: { body: $json.reply } } }}",
+        "options": {}
+      },
+      "id": "send-whatsapp-order-update",
+      "name": "Send WhatsApp Order Update",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [740, 300]
+    }
+  ],
+  "connections": {
+    "Order Status Webhook": {
+      "main": [[{ "node": "Build Customer Update", "type": "main", "index": 0 }]]
+    },
+    "Build Customer Update": {
+      "main": [[{ "node": "Send WhatsApp Order Update", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
