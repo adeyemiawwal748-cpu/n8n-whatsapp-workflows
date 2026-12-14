@@ -1,0 +1,73 @@
+{
+  "name": "WhatsApp Real Estate Lead Qualification - Starter",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "real-estate-lead-qualification",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "incoming-whatsapp-lead-webhook",
+      "name": "Incoming WhatsApp Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Expected input: a normalized JSON body from your WhatsApp webhook middleware.\n// Example: {\"phone\":\"2348012345678\",\"name\":\"Ada\",\"message\":\"I need a 3-bedroom flat\",\"property_type\":\"3-bedroom flat\",\"budget\":85000000,\"location\":\"Lekki\",\"purpose\":\"buy\",\"timeline\":\"within 1 month\",\"stage\":\"complete\"}\nconst body = $json.body ?? $json;\nconst phone = String(body.phone ?? body.from ?? '').replace(/\\D/g, '');\nconst name = body.name ?? 'there';\nconst required = ['property_type', 'budget', 'location', 'purpose'];\nconst missing = required.filter(k => body[k] === undefined || body[k] === null || body[k] === '');\nlet qualified = false;\nlet reply = '';\nif (!phone) {\n  reply = 'Thanks for your enquiry. Please share your WhatsApp number so our team can assist you.';\n} else if (missing.length) {\n  const prompts = {\n    property_type: 'What type of property are you looking for (e.g. 2-bedroom flat, duplex, land)?',\n    budget: 'What is your budget range?',\n    location: 'Which area or location do you prefer?',\n    purpose: 'Are you looking to buy or rent?'\n  };\n  reply = `Hi ${name}! Thanks for reaching out. ${prompts[missing[0]]}`;\n} else {\n  qualified = Number(body.budget) > 0;\n  reply = qualified\n    ? `Thanks ${name}. I have your requirement: ${body.property_type} in ${body.location}, budget ₦${Number(body.budget).toLocaleString()}, for ${body.purpose}. Would you like to book an inspection? Reply YES and our agent will share available times.`\n    : 'Thanks for your enquiry. Could you confirm your budget range?';\n}\nreturn [{json:{phone,name,qualified,missing_fields:missing,lead_status:qualified?'Qualified':'Needs information',reply,lead:body}}];"
+      },
+      "id": "normalize-and-qualify-lead",
+      "name": "Normalize and Qualify Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/vXX.X/REPLACE_PHONE_NUMBER_ID/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_META_ACCESS_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $json.phone, type: 'text', text: { body: $json.reply } } }}",
+        "options": {}
+      },
+      "id": "send-whatsapp-reply",
+      "name": "Send WhatsApp Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [740, 300]
+    }
+  ],
+  "connections": {
+    "Incoming WhatsApp Lead Webhook": {
+      "main": [[{ "node": "Normalize and Qualify Lead", "type": "main", "index": 0 }]]
+    },
+    "Normalize and Qualify Lead": {
+      "main": [[{ "node": "Send WhatsApp Reply", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
