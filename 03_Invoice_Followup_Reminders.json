@@ -1,0 +1,101 @@
+{
+  "name": "Invoice Due and Follow-up Reminders - Starter",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "daily-reminder-schedule",
+      "name": "Daily Reminder Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_SPREADSHEET_ID/values/Invoices!A2:J",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_GOOGLE_ACCESS_TOKEN"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fetch-invoice-records",
+      "name": "Fetch Invoice Records",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Expected Google Sheets columns A:J:\n// invoice_id, customer_name, phone, amount, due_date (YYYY-MM-DD), status,\n// last_reminder_date, reminder_count, invoice_url, email\n// This starter sends only on due date and 3, 7, or 14 days overdue.\n// Keep due_date in YYYY-MM-DD format and ensure the schedule runs once daily.\nconst rows = $json.values ?? [];\nconst today = new Date();\ntoday.setHours(0,0,0,0);\nconst reminderDays = new Set([0, 3, 7, 14]);\nconst results = [];\nfor (const row of rows) {\n  const [invoice_id, customer_name, phone, amount, due_date, status, last_reminder_date, reminder_count, invoice_url, email] = row;\n  if (!invoice_id || !phone || !due_date) continue;\n  if (String(status ?? '').toLowerCase() === 'paid') continue;\n  const due = new Date(`${due_date}T00:00:00`);\n  if (Number.isNaN(due.getTime())) continue;\n  const daysOverdue = Math.floor((today - due) / 86400000);\n  if (!reminderDays.has(daysOverdue)) continue;\n  const amountText = Number(amount) ? `₦${Number(amount).toLocaleString()}` : amount;\n  const link = invoice_url ? ` Invoice: ${invoice_url}` : '';\n  const message = daysOverdue === 0\n    ? `Hello ${customer_name || 'there'}, this is a friendly reminder that invoice ${invoice_id} for ${amountText} is due today.${link} Please let us know once payment is made.`\n    : `Hello ${customer_name || 'there'}, invoice ${invoice_id} for ${amountText} is ${daysOverdue} day(s) overdue. Kindly share an update on payment.${link} If you've already paid, please disregard this message.`;\n  results.push({json:{phone:String(phone).replace(/\\D/g,''),invoice_id,customer_name,amount,due_date,days_overdue:daysOverdue,message,email}});\n}\nreturn results;"
+      },
+      "id": "select-invoices-requiring-reminder",
+      "name": "Select Invoices Requiring Reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/vXX.X/REPLACE_PHONE_NUMBER_ID/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REPLACE_WITH_META_ACCESS_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { messaging_product: 'whatsapp', to: $json.phone, type: 'text', text: { body: $json.message } } }}",
+        "options": {}
+      },
+      "id": "send-whatsapp-invoice-reminder",
+      "name": "Send WhatsApp Invoice Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [960, 300]
+    }
+  ],
+  "connections": {
+    "Daily Reminder Schedule": {
+      "main": [[{ "node": "Fetch Invoice Records", "type": "main", "index": 0 }]]
+    },
+    "Fetch Invoice Records": {
+      "main": [[{ "node": "Select Invoices Requiring Reminder", "type": "main", "index": 0 }]]
+    },
+    "Select Invoices Requiring Reminder": {
+      "main": [[{ "node": "Send WhatsApp Invoice Reminder", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+      }
